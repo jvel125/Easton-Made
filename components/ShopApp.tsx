@@ -61,14 +61,22 @@ export function ShopApp({ initial, loadError }: { initial: ShopData | null; load
 
   return (
     <main className="wrap">
-      <header className="head">
-        <div>
-          <p className="eyebrow">Easton Made · father and son shop</p>
-          <h1>{s ? `${money0(s.spent)} spent, ${money0(s.left)} left` : "Shop progress"}</h1>
-          <p className="muted">Startup budget, sales, purchases and the launch checklist</p>
+      <header className="topbar">
+        <Sign small />
+        <div className="tb-r">
+          {sb && (session
+            ? <button className="ghost" onClick={() => sb.auth.signOut()}>Sign out</button>
+            : <button className="ghost" onClick={() => setShowLogin((v) => !v)} aria-expanded={showLogin}>{showLogin ? "Close" : "Owner sign in"}</button>)}
         </div>
-        <Sign />
       </header>
+
+      {sb && !session && showLogin && <Login />}
+
+      <section className="hero">
+        <p className="eyebrow">Father and son 3D print shop</p>
+        <h1>{s ? <>{money0(s.spent)} spent<span className="muted">, {money0(s.left)} left</span></> : "Shop progress"}</h1>
+        {edit && <p className="muted">Signed in. Add sales and purchases below.</p>}
+      </section>
 
       {err && <section className="panel warn"><p>Could not load the shop data: {err}</p></section>}
       {session && !isAdmin && (
@@ -201,13 +209,9 @@ export function ShopApp({ initial, loadError }: { initial: ShopData | null; load
         </>
       )}
 
-      {sb && !session && showLogin && <Login />}
-
       <footer className="foot">
         <span>Made on our street, for yours.</span>
-        {sb && (session
-          ? <button className="linkbtn" onClick={() => sb.auth.signOut()}>Sign out</button>
-          : !showLogin && <button className="linkbtn" onClick={() => setShowLogin(true)}>Owner sign in</button>)}
+        <span>Easton Made</span>
       </footer>
 
       {edit && (
