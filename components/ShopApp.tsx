@@ -11,13 +11,13 @@ type Res = PromiseLike<{ error: { message: string } | null }>;
 const TABS = ["overview", "sales", "purchases", "products", "checklist"] as const;
 type Tab = (typeof TABS)[number];
 
-export function ShopApp({ initial, loadError }: { initial: ShopData | null; loadError?: string }) {
+export function ShopApp({ initial, loadError, initialTab }: { initial: ShopData | null; loadError?: string; initialTab?: string }) {
   const sb = getBrowserClient();
   const [data, setData] = useState<ShopData | null>(initial);
   const [err, setErr] = useState(loadError ?? "");
   const [session, setSession] = useState<Session | null>(null);
   const [role, setRole] = useState<"owner" | "helper" | null>(null);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>((TABS as readonly string[]).includes(initialTab ?? "") ? (initialTab as Tab) : "overview");
   const [msg, setMsg] = useState("");
   const [kind, setKind] = useState<"sale" | "purchase">("sale");
   const [showLogin, setShowLogin] = useState(false);
