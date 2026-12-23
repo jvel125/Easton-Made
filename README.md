@@ -22,10 +22,7 @@ Built with Next.js (hosted on Vercel) and Supabase (database and login).
 
 ### 2. Vercel
 1. vercel.com > **Add New > Project** > import `jvel125/Easton-Made`.
-2. Under **Environment Variables** add:
-   - `NEXT_PUBLIC_SUPABASE_URL` = the Project URL
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = the anon key
-3. Click **Deploy**. Every push to `main` redeploys.
+2. Click **Deploy**. No settings needed: the Supabase URL and public key are in `lib/supabase.ts`. Every push to `main` redeploys.
 
 ## Security
 Anyone can read the shop numbers (that is what lets the progress page work without a login). Only emails in `public.admins` can add, change or delete. Never put the Supabase `service_role` key in Vercel or this repo.

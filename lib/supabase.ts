@@ -1,7 +1,9 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+// Public by design (safe to ship in the browser). Security is enforced by
+// row level security in Supabase. Env vars, if set in Vercel, override these.
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://czofkrfihddbecfykbmg.supabase.co";
+const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_TdUshC7O9_U6_VZ8KVOzZQ_yGAL3w-y";
 
 export const isConfigured = Boolean(url && key);
 
