@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Sign } from "@/components/Sign";
+import { TabBar } from "@/components/TabBar";
 import { ShopView } from "@/components/ShopView";
 import { getServerClient } from "@/lib/supabase";
 import { loadShopData, money0, summarize } from "@/lib/data";
@@ -35,8 +36,9 @@ export default async function Home() {
       {content}
       <footer className="foot">
         <span>Made on our street, for yours.</span>
-        <Link href="/admin">Shop login</Link>
+        <Link href="/admin">Add sales and purchases</Link>
       </footer>
+      <TabBar active="progress" />
     </main>
   );
 }

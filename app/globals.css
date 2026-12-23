@@ -82,3 +82,31 @@ a{color:var(--green);font-weight:700}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;color:var(--muted);font-size:14px;padding:24px 0 4px}
 @media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.kpi.hot{grid-column:1/-1}}
 @media(max-width:560px){.head .sign:not(.sm){display:none}.form .wide{grid-column:1/-1}.kpis{grid-template-columns:minmax(0,1fr)}}
+
+/* Segmented toggle */
+.seg{display:inline-flex;padding:4px;border-radius:999px;background:var(--track)}
+.seg button{font:700 14px Overpass,Arial,sans-serif;color:var(--ink);background:none;border:0;min-height:38px;padding:0 18px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--asphalt);color:var(--white)}
+
+/* Install banner */
+.install{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:30;display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px;box-shadow:0 10px 30px rgba(43,45,47,.18);max-width:520px;margin:0 auto}
+.install img{border-radius:10px;flex:none}
+.install-t{flex:1;display:flex;flex-direction:column;font-size:14px;line-height:1.3}
+.install .x{border:0;background:none;font-size:24px;line-height:1;color:var(--muted);min-width:36px;min-height:36px;cursor:pointer}
+.go.sm{min-height:38px;padding:0 14px;font-size:14px}
+
+/* Phone tab bar */
+.tabbar{display:none}
+@media(max-width:760px){
+  .wrap{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+  .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px;justify-content:center;font-size:12px;font-weight:700;color:var(--muted);text-decoration:none}
+  .tabbar a.on{color:var(--green)}
+  .tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  .tabbar a.add svg{background:var(--green);color:var(--white);border-radius:50%;width:34px;height:34px;padding:6px}
+  .foot{display:none}
+}
+@media(min-width:761px){.install{bottom:16px}}
+@media(display-mode:standalone){.head{padding-top:max(8px,env(safe-area-inset-top))}}
+.login .form{grid-template-columns:minmax(0,1fr)}
+@media(max-width:560px){.head-r .sign{display:none}.head-r:empty{display:none}}

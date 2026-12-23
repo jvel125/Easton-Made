@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Sign } from "@/components/Sign";
+import { TabBar } from "@/components/TabBar";
 import { getBrowserClient } from "@/lib/supabase";
 import { fmtDate, loadShopData, money, money0, summarize, todayLocal } from "@/lib/data";
 import type { ShopData } from "@/lib/types";
@@ -15,6 +16,17 @@ export default function Admin() {
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [data, setData] = useState<ShopData | null>(null);
   const [msg, setMsg] = useState("");
+  const [kind, setKind] = useState<"sale" | "purchase">("sale");
+
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("t");
+    if (t === "purchase" || t === "sale") setKind(t);
+  }, []);
+
+  useEffect(() => {
+    if (!data || !window.location.hash) return;
+    document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" });
+  }, [data]);
 
   useEffect(() => {
     if (!sb) { setReady(true); return; }
@@ -60,15 +72,25 @@ export default function Admin() {
       {!data ? <p className="muted">Loading shop data…</p> : (
         <>
           <Summary data={data} />
-          <div className="two">
-            <SaleForm onAdd={(r) => run("sale", () => sb.from("sales").insert(r))} />
-            <PurchaseForm
-              categories={data.budget.map((b) => b.category)}
-              onAdd={(r) => run("purchase", () => sb.from("purchases").insert(r))}
-            />
-          </div>
+          <section className="panel" id="add">
+            <div className="ph">
+              <h2>Add {kind === "sale" ? "a sale" : "a purchase"}</h2>
+              <div className="seg" role="group" aria-label="Entry type">
+                <button type="button" aria-pressed={kind === "sale"} onClick={() => setKind("sale")}>Sale</button>
+                <button type="button" aria-pressed={kind === "purchase"} onClick={() => setKind("purchase")}>Purchase</button>
+              </div>
+            </div>
+            {kind === "sale" ? (
+              <SaleForm onAdd={(r) => run("sale", () => sb.from("sales").insert(r))} />
+            ) : (
+              <PurchaseForm
+                categories={data.budget.map((b) => b.category)}
+                onAdd={(r) => run("purchase", () => sb.from("purchases").insert(r))}
+              />
+            )}
+          </section>
 
-          <section className="panel">
+          <section className="panel" id="lists">
             <div className="ph"><h2>Sales</h2></div>
             <EditRows
               rows={data.sales.map((p) => ({ id: p.id, title: p.item, meta: `${fmtDate(p.date)} · qty ${p.qty}${p.channel ? " · " + p.channel : ""}`, amount: p.amount }))}
@@ -142,6 +164,7 @@ function Shell({ children, right }: { children: React.ReactNode; right?: React.R
         <div className="head-r">{right}<Sign small /></div>
       </header>
       {children}
+      <TabBar active="add" />
     </main>
   );
 }
@@ -190,8 +213,7 @@ function SaleForm({ onAdd }: { onAdd: (r: SaleIn) => Promise<boolean> }) {
   const [f, setF] = useState({ date: todayLocal(), item: "", qty: "1", amount: "", channel: "" });
   const [err, setErr] = useState("");
   return (
-    <section className="panel">
-      <div className="ph"><h2>Add a sale</h2></div>
+    <>
       <form
         className="form"
         onSubmit={async (e) => {
@@ -212,7 +234,7 @@ function SaleForm({ onAdd }: { onAdd: (r: SaleIn) => Promise<boolean> }) {
         <button className="go">Add sale</button>
         {err && <p className="err">{err}</p>}
       </form>
-    </section>
+    </>
   );
 }
 
@@ -221,8 +243,7 @@ function PurchaseForm({ categories, onAdd }: { categories: string[]; onAdd: (r: 
   const [f, setF] = useState({ date: todayLocal(), vendor: "", item: "", category: categories[0] ?? "", amount: "" });
   const [err, setErr] = useState("");
   return (
-    <section className="panel">
-      <div className="ph"><h2>Add a purchase</h2></div>
+    <>
       <form
         className="form"
         onSubmit={async (e) => {
@@ -246,7 +267,7 @@ function PurchaseForm({ categories, onAdd }: { categories: string[]; onAdd: (r: 
         <button className="go">Add purchase</button>
         {err && <p className="err">{err}</p>}
       </form>
-    </section>
+    </>
   );
 }
 
