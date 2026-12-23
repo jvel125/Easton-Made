@@ -6,7 +6,11 @@ create table if not exists public.admins (
   email text primary key
 );
 
-create or replace function public.is_admin()
+-- Lives outside the public API schema so it cannot be called as an RPC.
+create schema if not exists private;
+grant usage on schema private to anon, authenticated;
+
+create or replace function private.is_admin()
 returns boolean
 language sql
 stable
@@ -18,6 +22,7 @@ as $$
     where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
   );
 $$;
+grant execute on function private.is_admin() to anon, authenticated;
 
 create table if not exists public.settings (
   id int primary key default 1 check (id = 1),
@@ -75,7 +80,7 @@ begin
     execute format('drop policy if exists "public read" on public.%I', t);
     execute format('create policy "public read" on public.%I for select using (true)', t);
     execute format('drop policy if exists "admin write" on public.%I', t);
-    execute format('create policy "admin write" on public.%I for all using (public.is_admin()) with check (public.is_admin())', t);
+    execute format('create policy "admin write" on public.%I for all using (private.is_admin()) with check (private.is_admin())', t);
   end loop;
 end $$;
 
