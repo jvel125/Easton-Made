@@ -149,3 +149,41 @@ button.kpi:hover{border-color:var(--gray)}
 .hint{grid-column:1/-1;font-size:14px;color:var(--muted)}
 .wide-btn{width:100%;margin-bottom:10px}
 .install{background:var(--card)}
+
+/* Product chips in the sale form */
+.wide-row{grid-column:1/-1}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:700 14px Overpass,Arial,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:999px;min-height:40px;padding:0 14px;cursor:pointer}
+.chip span{color:var(--muted);font-weight:600;margin-left:4px}
+.chip.on{background:var(--green);border-color:var(--green);color:var(--white)}
+.chip.on span{color:#DDE5DD}
+.stepper{display:flex;gap:6px}
+.stepper input{text-align:center}
+.stepper button{flex:none;width:44px;min-height:44px;border-radius:11px;border:1px solid var(--line);background:var(--field);color:var(--ink);font:800 20px Overpass,Arial,sans-serif;cursor:pointer}
+
+/* Monthly chart */
+.months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;height:180px;align-items:end}
+.mcol{display:flex;flex-direction:column;align-items:center;gap:4px;height:100%}
+.mbars{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:4px}
+.mb{width:min(22px,40%);border-radius:6px 6px 2px 2px;min-height:2px;position:relative}
+.mb.spent{background:var(--track);border:1px solid var(--line)}
+.mb.sales{background:var(--green);display:flex;align-items:flex-end;overflow:hidden}
+.mb.profit{width:100%;background:var(--yellow)}
+.mval{font-size:12px;font-weight:700;min-height:16px}
+.mlab{font-size:13px;color:var(--muted)}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--muted);margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.k-sales{background:var(--green)}.k-profit{background:var(--yellow)}.k-spent{background:var(--track);border:1px solid var(--line)}
+
+/* Products */
+.products{list-style:none;margin:0;padding:0}
+.products li{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 0;border-bottom:1px solid var(--line)}
+.products li:last-child{border-bottom:0}
+.products li.archived{opacity:.55}
+.pname{flex:1 1 200px;display:flex;flex-direction:column}
+.pnums{display:flex;gap:12px;flex-wrap:wrap}
+.pnums label{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700;color:var(--muted)}
+.pnums b{font-size:15px;color:var(--ink)}
+.pnums input{font:700 15px Overpass,Arial,sans-serif;width:88px;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--field);color:var(--ink)}
+@media(max-width:560px){.tabs button{padding:0 8px;font-size:14px}}

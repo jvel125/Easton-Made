@@ -4,11 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Sign } from "@/components/Sign";
 import { getBrowserClient } from "@/lib/supabase";
-import { fmtDate, loadShopData, money, money0, summarize, todayLocal } from "@/lib/data";
-import type { ShopData } from "@/lib/types";
+import { fmtDate, loadShopData, money, money0, monthly, summarize, todayLocal } from "@/lib/data";
+import type { Product, ShopData } from "@/lib/types";
 
 type Res = PromiseLike<{ error: { message: string } | null }>;
-const TABS = ["overview", "sales", "purchases", "checklist"] as const;
+const TABS = ["overview", "sales", "purchases", "products", "checklist"] as const;
 type Tab = (typeof TABS)[number];
 
 export function ShopApp({ initial, loadError }: { initial: ShopData | null; loadError?: string }) {
@@ -71,7 +71,7 @@ export function ShopApp({ initial, loadError }: { initial: ShopData | null; load
   const go = (t: Tab) => { setTab(t); window.scrollTo({ top: 0 }); };
   const maxBar = data ? Math.max(1, ...data.budget.map((b) => Math.max(b.planned, s!.byCat[b.category] || 0))) : 1;
 
-  const tabLabel: Record<Tab, string> = { overview: "Overview", sales: "Sales", purchases: "Purchases", checklist: "Checklist" };
+  const tabLabel: Record<Tab, string> = { overview: "Overview", sales: "Sales", purchases: "Purchases", products: "Products", checklist: "Checklist" };
 
   return (
     <main className="wrap">
@@ -146,11 +146,13 @@ export function ShopApp({ initial, loadError }: { initial: ShopData | null; load
                 )}
               </div>
               {kind === "sale" || !edit
-                ? <SaleForm onAdd={(r) => run("sale", () => sb!.from("sales").insert(r))} />
+                ? <SaleForm products={data.products.filter((p) => p.active)} onAdd={(r) => run("sale", () => sb!.from("sales").insert(r))} />
                 : <PurchaseForm categories={data.budget.map((b) => b.category)} onAdd={(r) => run("purchase", () => sb!.from("purchases").insert(r))} />}
               <p className="msg" role="status" aria-live="polite">{msg}</p>
             </section>
           )}
+
+          <Monthly data={data} />
 
           <section className="panel" id="budget">
             <div className="ph">
@@ -231,6 +233,16 @@ export function ShopApp({ initial, loadError }: { initial: ShopData | null; load
         </section>
       )}
 
+      {data && s && tab === "products" && (
+        <section className="panel first">
+          <div className="ph"><h2>Products</h2><p>Price, material cost and profit per item{edit ? " · change a number and tap away to save" : ""}</p></div>
+          <ProductList products={edit ? data.products : data.products.filter((p) => p.active)} sales={data.sales} edit={edit}
+            onSave={(id, patch, label) => run(label, () => sb!.from("products").update(patch).eq("id", id))} />
+          {edit && <ProductForm nextSort={(data.products.at(-1)?.sort ?? 0) + 1} onAdd={(r) => run("product", () => sb!.from("products").insert(r))} />}
+          <p className="msg" role="status" aria-live="polite">{msg}</p>
+        </section>
+      )}
+
       {data && s && tab === "checklist" && (
         <section className="panel first">
           <div className="ph"><h2>Launch checklist</h2><p>{s.done} of {data.tasks.length} done{edit ? " · tick a task when it is done" : ""}</p></div>
@@ -299,10 +311,21 @@ function Login() {
   );
 }
 
-type SaleIn = { date: string; item: string; qty: number; amount: number; channel: string; material_cost: number; customer: string };
-function SaleForm({ onAdd }: { onAdd: (r: SaleIn) => Promise<boolean> }) {
-  const [f, setF] = useState({ date: todayLocal(), item: "", qty: "1", amount: "", channel: "", cost: "", customer: "" });
+type SaleIn = { date: string; item: string; qty: number; amount: number; channel: string; material_cost: number; customer: string; product_id: number | null };
+function SaleForm({ products, onAdd }: { products: Product[]; onAdd: (r: SaleIn) => Promise<boolean> }) {
+  const blank = { date: todayLocal(), item: "", qty: "1", amount: "", channel: "", cost: "", customer: "", productId: "" };
+  const [f, setF] = useState(blank);
   const [err, setErr] = useState("");
+  const product = products.find((p) => String(p.id) === f.productId) ?? null;
+
+  // With a product picked, total and material cost follow the quantity.
+  const fill = (next: typeof f) => {
+    const p = products.find((x) => String(x.id) === next.productId);
+    if (!p) return next;
+    const q = Math.max(1, parseInt(next.qty, 10) || 1);
+    return { ...next, item: p.name, amount: (p.price * q).toFixed(2), cost: (p.material_cost * q).toFixed(2) };
+  };
+
   return (
     <form
       className="form"
@@ -310,16 +333,35 @@ function SaleForm({ onAdd }: { onAdd: (r: SaleIn) => Promise<boolean> }) {
         e.preventDefault();
         const amount = Math.round(parseFloat(f.amount) * 100) / 100;
         const qty = Math.max(1, parseInt(f.qty, 10) || 1);
-        if (!f.item.trim() || !(amount > 0)) { setErr("Add an item and an amount above $0."); return; }
+        if (!f.item.trim() || !(amount > 0)) { setErr("Pick a product or type an item, and an amount above $0."); return; }
         setErr("");
         const material_cost = Math.max(0, Math.round((parseFloat(f.cost) || 0) * 100) / 100);
-        if (await onAdd({ date: f.date, item: f.item.trim(), qty, amount, channel: f.channel.trim(), material_cost, customer: f.customer.trim() }))
-          setF({ ...f, item: "", qty: "1", amount: "", cost: "", customer: "" });
+        if (await onAdd({ date: f.date, item: f.item.trim(), qty, amount, channel: f.channel.trim(), material_cost, customer: f.customer.trim(), product_id: product?.id ?? null }))
+          setF({ ...blank, date: f.date, channel: f.channel });
       }}
     >
+      {products.length > 0 && (
+        <div className="chips wide-row" role="group" aria-label="Product">
+          {products.map((p) => (
+            <button key={p.id} type="button" className={f.productId === String(p.id) ? "chip on" : "chip"}
+              aria-pressed={f.productId === String(p.id)}
+              onClick={() => setF(fill({ ...f, productId: f.productId === String(p.id) ? "" : String(p.id) }))}>
+              {p.name} <span>{money(p.price)}</span>
+            </button>
+          ))}
+          <button type="button" className={!f.productId ? "chip on" : "chip"} aria-pressed={!f.productId}
+            onClick={() => setF({ ...f, productId: "", item: "", amount: "", cost: "" })}>Other item</button>
+        </div>
+      )}
       <label>Date<input type="date" required value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
-      <label className="wide">Item<input required maxLength={120} placeholder="10 clear window clips" value={f.item} onChange={(e) => setF({ ...f, item: e.target.value })} /></label>
-      <label>Qty<input type="number" min="1" step="1" inputMode="numeric" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></label>
+      {!product && <label className="wide">Item<input required maxLength={120} placeholder="10 clear window clips" value={f.item} onChange={(e) => setF({ ...f, item: e.target.value })} /></label>}
+      <label>Qty
+        <div className="stepper">
+          <button type="button" aria-label="One less" onClick={() => setF(fill({ ...f, qty: String(Math.max(1, (parseInt(f.qty, 10) || 1) - 1)) }))}>−</button>
+          <input type="number" min="1" step="1" inputMode="numeric" value={f.qty} onChange={(e) => setF(fill({ ...f, qty: e.target.value }))} />
+          <button type="button" aria-label="One more" onClick={() => setF(fill({ ...f, qty: String((parseInt(f.qty, 10) || 0) + 1) }))}>+</button>
+        </div>
+      </label>
       <label>Total ($)<input type="number" min="0.01" step="0.01" inputMode="decimal" required value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
       <label>Material cost ($)<input type="number" min="0" step="0.01" inputMode="decimal" placeholder="Filament used" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} /></label>
       <label>Customer (optional)<input maxLength={80} placeholder="Name" autoComplete="off" value={f.customer} onChange={(e) => setF({ ...f, customer: e.target.value })} /></label>
@@ -327,6 +369,83 @@ function SaleForm({ onAdd }: { onAdd: (r: SaleIn) => Promise<boolean> }) {
       {(() => { const a = parseFloat(f.amount) || 0, c = parseFloat(f.cost) || 0; return a > 0 ? <p className="hint">Profit on this sale: <b>{money(a - c)}</b></p> : null; })()}
       <button className="go">Add sale</button>
       {err && <p className="err">{err}</p>}
+    </form>
+  );
+}
+
+function Monthly({ data }: { data: ShopData }) {
+  const rows = monthly(data, 6);
+  const max = Math.max(1, ...rows.map((r) => Math.max(r.sales, r.spent)));
+  const total = rows.reduce((a, r) => a + r.profit, 0);
+  return (
+    <section className="panel" id="monthly">
+      <div className="ph"><h2>By month</h2><p>Last 6 months · {money(total)} profit after materials</p></div>
+      <div className="months" role="img" aria-label={rows.map((r) => `${r.label}: ${money(r.sales)} sales, ${money(r.profit)} profit, ${money(r.spent)} spent`).join("; ")}>
+        {rows.map((r) => (
+          <div className="mcol" key={r.key}>
+            <div className="mbars">
+              <div className="mb spent" style={{ height: `${(r.spent / max) * 100}%` }} title={`Spent ${money(r.spent)}`} />
+              <div className="mb sales" style={{ height: `${(r.sales / max) * 100}%` }} title={`Sales ${money(r.sales)}`}>
+                <div className="mb profit" style={{ height: r.sales ? `${Math.max(0, r.profit / r.sales) * 100}%` : 0 }} />
+              </div>
+            </div>
+            <span className="mval num">{r.sales ? money0(r.sales) : ""}</span>
+            <span className="mlab">{r.label}</span>
+          </div>
+        ))}
+      </div>
+      <div className="legend"><span><i className="k-sales" />Sales</span><span><i className="k-profit" />Profit</span><span><i className="k-spent" />Spent</span></div>
+    </section>
+  );
+}
+
+function ProductList({ products, sales, edit, onSave }: {
+  products: Product[]; sales: ShopData["sales"]; edit: boolean;
+  onSave: (id: number, patch: Partial<Product>, label: string) => unknown;
+}) {
+  if (!products.length) return <p className="muted">No products yet.</p>;
+  return (
+    <ul className="products">
+      {products.map((p) => {
+        const sold = sales.filter((s) => s.product_id === p.id).reduce((a, s) => a + s.qty, 0);
+        const each = p.price - p.material_cost;
+        const margin = p.price ? Math.round((each / p.price) * 100) : 0;
+        return (
+          <li key={p.id} className={p.active ? "" : "archived"}>
+            <div className="pname"><b>{p.name}</b><span className="meta">{sold ? `${sold} sold` : "None sold yet"}{p.active ? "" : " · hidden"}</span></div>
+            <div className="pnums">
+              <label>Price{edit
+                ? <input type="number" min="0" step="0.01" inputMode="decimal" defaultValue={p.price.toFixed(2)} onBlur={(e) => { const v = Number(e.target.value); if (v >= 0 && v !== p.price) onSave(p.id, { price: v }, `${p.name} price`); }} />
+                : <b className="num">{money(p.price)}</b>}</label>
+              <label>Material{edit
+                ? <input type="number" min="0" step="0.01" inputMode="decimal" defaultValue={p.material_cost.toFixed(2)} onBlur={(e) => { const v = Number(e.target.value); if (v >= 0 && v !== p.material_cost) onSave(p.id, { material_cost: v }, `${p.name} material cost`); }} />
+                : <b className="num">{money(p.material_cost)}</b>}</label>
+              <label>Profit each<b className="num">{money(each)} <span className="muted">({margin}%)</span></b></label>
+            </div>
+            {edit && <button className="rm" onClick={() => onSave(p.id, { active: !p.active }, p.active ? `${p.name} hidden` : `${p.name} shown`)}>{p.active ? "Hide" : "Show"}</button>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ProductForm({ nextSort, onAdd }: { nextSort: number; onAdd: (r: { name: string; price: number; material_cost: number; sort: number }) => Promise<boolean> }) {
+  const [f, setF] = useState({ name: "", price: "", cost: "" });
+  return (
+    <form
+      className="form inline"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const price = Math.round((parseFloat(f.price) || 0) * 100) / 100;
+        if (!f.name.trim() || !(price > 0)) return;
+        if (await onAdd({ name: f.name.trim(), price, material_cost: Math.round((parseFloat(f.cost) || 0) * 100) / 100, sort: nextSort })) setF({ name: "", price: "", cost: "" });
+      }}
+    >
+      <label className="wide">New product<input maxLength={120} placeholder="Battery caddy, AA" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+      <label>Price ($)<input type="number" min="0.01" step="0.01" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></label>
+      <label>Material ($)<input type="number" min="0" step="0.01" inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} /></label>
+      <button className="go">Add product</button>
     </form>
   );
 }

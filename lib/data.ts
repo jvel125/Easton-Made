@@ -3,18 +3,19 @@ import type { ShopData } from "./types";
 
 const num = (v: unknown) => Number(v) || 0;
 
-const SALE_PUBLIC_COLS = "id,date,item,qty,amount,channel,material_cost,created_at";
+const SALE_PUBLIC_COLS = "id,date,item,qty,amount,channel,material_cost,product_id,source,created_at";
 
 /** signedIn: signed-in users may read customer names; visitors may not. */
 export async function loadShopData(sb: SupabaseClient, signedIn = false): Promise<ShopData> {
-  const [settings, budget, purchases, sales, tasks] = await Promise.all([
+  const [settings, budget, purchases, sales, tasks, products] = await Promise.all([
     sb.from("settings").select("cap").eq("id", 1).maybeSingle(),
     sb.from("budget_lines").select("*").order("sort"),
     sb.from("purchases").select("*").order("date", { ascending: false }).order("id", { ascending: false }),
     sb.from("sales").select(signedIn ? "*" : SALE_PUBLIC_COLS).order("date", { ascending: false }).order("id", { ascending: false }),
     sb.from("tasks").select("*").order("sort"),
+    sb.from("products").select("*").order("sort").order("name"),
   ]);
-  const err = settings.error || budget.error || purchases.error || sales.error || tasks.error;
+  const err = settings.error || budget.error || purchases.error || sales.error || tasks.error || products.error;
   if (err) throw new Error(err.message);
   return {
     cap: num(settings.data?.cap) || 1000,
@@ -22,6 +23,7 @@ export async function loadShopData(sb: SupabaseClient, signedIn = false): Promis
     purchases: (purchases.data ?? []).map((p) => ({ ...p, amount: num(p.amount) })),
     sales: ((sales.data ?? []) as unknown as Record<string, unknown>[]).map((s) => ({ ...(s as object), amount: num(s.amount), qty: num(s.qty) || 1, material_cost: num(s.material_cost) })) as ShopData["sales"],
     tasks: (tasks.data ?? []).map((t) => ({ ...t, sort: num(t.sort) })),
+    products: (products.data ?? []).map((p) => ({ ...p, price: num(p.price), material_cost: num(p.material_cost), sort: num(p.sort) })),
   };
 }
 
@@ -48,10 +50,26 @@ export function summarize(d: ShopData) {
   };
 }
 
+const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+/** Sales, profit and spending by month, oldest first, for the last `n` months. */
+export function monthly(d: ShopData, n = 6) {
+  const now = new Date();
+  const keys: string[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const x = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    keys.push(`${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`);
+  }
+  const rows = keys.map((k) => ({ key: k, label: months[Number(k.slice(5)) - 1], sales: 0, profit: 0, spent: 0 }));
+  const at = (date: string) => rows.find((r) => r.key === date.slice(0, 7));
+  d.sales.forEach((s) => { const r = at(s.date); if (r) { r.sales += s.amount; r.profit += s.amount - (s.material_cost || 0); } });
+  d.purchases.forEach((p) => { const r = at(p.date); if (r) r.spent += p.amount; });
+  return rows;
+}
+
 export const money = (v: number) =>
   "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const money0 = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
-const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 export const fmtDate = (s: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || "");
   return m ? `${months[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : s;
