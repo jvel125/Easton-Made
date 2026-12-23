@@ -1,0 +1,12 @@
+export type BudgetLine = { id: number; category: string; planned: number; sort: number };
+export type Purchase = { id: number; date: string; vendor: string; item: string; category: string; amount: number };
+export type Sale = { id: number; date: string; item: string; qty: number; amount: number; channel: string };
+export type Task = { id: number; task: string; when_label: string; done: boolean; sort: number };
+
+export type ShopData = {
+  cap: number;
+  budget: BudgetLine[];
+  purchases: Purchase[];
+  sales: Sale[];
+  tasks: Task[];
+};
