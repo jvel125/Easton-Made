@@ -8,20 +8,23 @@ import { fmtDate, loadShopData, money, money0, summarize, todayLocal } from "@/l
 import type { ShopData } from "@/lib/types";
 
 type Res = PromiseLike<{ error: { message: string } | null }>;
+const TABS = ["overview", "sales", "purchases", "checklist"] as const;
+type Tab = (typeof TABS)[number];
 
 export function ShopApp({ initial, loadError }: { initial: ShopData | null; loadError?: string }) {
   const sb = getBrowserClient();
   const [data, setData] = useState<ShopData | null>(initial);
   const [err, setErr] = useState(loadError ?? "");
   const [session, setSession] = useState<Session | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [role, setRole] = useState<"owner" | "helper" | null>(null);
+  const [tab, setTab] = useState<Tab>("overview");
   const [msg, setMsg] = useState("");
   const [kind, setKind] = useState<"sale" | "purchase">("sale");
   const [showLogin, setShowLogin] = useState(false);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (signedIn = false) => {
     if (!sb) return;
-    try { setData(await loadShopData(sb)); setErr(""); } catch (e) { setErr((e as Error).message); }
+    try { setData(await loadShopData(sb, signedIn)); setErr(""); } catch (e) { setErr((e as Error).message); }
   }, [sb]);
 
   useEffect(() => {
@@ -29,21 +32,28 @@ export function ShopApp({ initial, loadError }: { initial: ShopData | null; load
     sb.auth.getSession().then(({ data }) => setSession(data.session));
     const { data: sub } = sb.auth.onAuthStateChange((_e, s) => setSession(s));
     if (!initial) refresh();
-    const t = new URLSearchParams(window.location.search).get("t");
+    const q = new URLSearchParams(window.location.search);
+    const t = q.get("t");
     if (t === "sale" || t === "purchase") setKind(t);
+    const tb = q.get("tab");
+    if (tb && (TABS as readonly string[]).includes(tb)) setTab(tb as Tab);
     return () => sub.subscription.unsubscribe();
   }, [sb, initial, refresh]);
 
   useEffect(() => {
-    if (!sb || !session) { setIsAdmin(false); return; }
+    if (!sb || !session) { setRole(null); return; }
     setShowLogin(false);
-    sb.from("admins").select("email").limit(1).then(({ data }) => setIsAdmin(Boolean(data && data.length)));
-    refresh();
+    sb.from("admins").select("role").limit(1).then(({ data }) => {
+      const r = data?.[0]?.role;
+      setRole(r === "owner" || r === "helper" ? r : null);
+    });
+    refresh(true);
   }, [sb, session, refresh]);
 
   useEffect(() => {
-    if (isAdmin && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" });
-  }, [isAdmin]);
+    if (role && window.location.hash === "#add") { setTab("overview"); setTimeout(() => document.getElementById("add")?.scrollIntoView({ block: "start" }), 50); }
+    if (role === "helper") setKind("sale");
+  }, [role]);
 
   const run = async (label: string, fn: () => Res) => {
     if (!sb) return false;
@@ -51,100 +61,96 @@ export function ShopApp({ initial, loadError }: { initial: ShopData | null; load
     const { error } = await fn();
     if (error) { setMsg(`Could not save ${label}: ${error.message}`); return false; }
     setMsg(`Saved: ${label}`);
-    await refresh();
+    await refresh(true);
     return true;
   };
 
   const s = data ? summarize(data) : null;
-  const edit = isAdmin && !!sb;
+  const edit = role === "owner" && !!sb;
+  const canSell = (role === "owner" || role === "helper") && !!sb;
+  const go = (t: Tab) => { setTab(t); window.scrollTo({ top: 0 }); };
   const maxBar = data ? Math.max(1, ...data.budget.map((b) => Math.max(b.planned, s!.byCat[b.category] || 0))) : 1;
+
+  const tabLabel: Record<Tab, string> = { overview: "Overview", sales: "Sales", purchases: "Purchases", checklist: "Checklist" };
 
   return (
     <main className="wrap">
       <header className="topbar">
-        <Sign small />
-        <div className="tb-r">
-          {sb && (session
-            ? <button className="ghost" onClick={() => sb.auth.signOut()}>Sign out</button>
-            : <button className="ghost" onClick={() => setShowLogin((v) => !v)} aria-expanded={showLogin}>{showLogin ? "Close" : "Owner sign in"}</button>)}
+        <div className="tb-row">
+          <Sign small />
+          <div className="tb-r">
+            {sb && (session
+              ? <button className="ghost" onClick={() => sb.auth.signOut()}>Sign out</button>
+              : <button className="ghost" onClick={() => setShowLogin((v) => !v)} aria-expanded={showLogin}>{showLogin ? "Close" : "Sign in"}</button>)}
+          </div>
         </div>
+        <nav className="tabs" aria-label="Sections">
+          {TABS.map((t) => (
+            <button key={t} type="button" className={tab === t ? "on" : ""} aria-current={tab === t ? "page" : undefined} onClick={() => go(t)}>
+              {tabLabel[t]}
+            </button>
+          ))}
+        </nav>
       </header>
 
       {sb && !session && showLogin && <Login />}
 
-      <section className="hero">
-        <p className="eyebrow">Father and son 3D print shop</p>
-        <h1>{s ? <>{money0(s.spent)} spent<span className="muted">, {money0(s.left)} left</span></> : "Shop progress"}</h1>
-        {edit && <p className="muted">Signed in. Add sales and purchases below.</p>}
-      </section>
-
       {err && <section className="panel warn"><p>Could not load the shop data: {err}</p></section>}
-      {session && !isAdmin && (
-        <section className="panel warn"><p>Signed in as {session.user.email}, but that email is not on the owner list, so changes will not save.</p></section>
+      {session && !role && (
+        <section className="panel warn"><p>Signed in as {session.user.email}, but that email is not on the shop team list, so changes will not save.</p></section>
       )}
 
-      {data && s && (
+      {data && s && tab === "overview" && (
         <>
+          <section className="hero">
+            <p className="eyebrow">Father and son 3D print shop</p>
+            <h1>{money0(s.spent)} spent<span className="muted">, {money0(s.left)} left</span></h1>
+            {role === "helper" && <p className="muted">Signed in. You can add sales.</p>}
+          </section>
+
           <section className="kpis" aria-label="Key figures">
-            <div className="kpi hot">
+            <button type="button" className="kpi hot" onClick={() => go("sales")}>
               <span className="lab">Sales</span>
               <strong className="num">{money(s.revenue)}</strong>
               <span className="sub">
-                {data.sales.length ? `${data.sales.length} order${data.sales.length === 1 ? "" : "s"} · ${Math.round(s.payback)}% of startup costs paid back` : "No orders yet"}
+                {data.sales.length
+                  ? `${data.sales.length} order${data.sales.length === 1 ? "" : "s"} · ${money(s.profit)} profit after materials`
+                  : "No orders yet"}
               </span>
               <div className="meter"><div style={{ width: `${s.payback}%` }} /></div>
-            </div>
-            <div className="kpi">
+              <span className="sub">{Math.round(s.payback)}% of startup costs paid back</span>
+            </button>
+            <button type="button" className="kpi" onClick={() => go("purchases")}>
               <span className="lab">Startup money spent</span>
               <strong className="num">{money(s.spent)}</strong>
               <span className="sub">{money(s.left)} left of {money0(data.cap)}</span>
               <div className="meter"><div style={{ width: `${s.pct}%` }} /></div>
-            </div>
-            <div className="kpi">
+            </button>
+            <button type="button" className="kpi" onClick={() => go("checklist")}>
               <span className="lab">Launch checklist</span>
               <strong className="num">{s.done} of {data.tasks.length}</strong>
               <span className="sub">{s.next ? `Next: ${s.next.task}` : "Everything is done"}</span>
               <div className="meter"><div style={{ width: `${data.tasks.length ? (s.done / data.tasks.length) * 100 : 0}%` }} /></div>
-            </div>
+            </button>
           </section>
 
-          {edit && (
+          {canSell && (
             <section className="panel" id="add">
               <div className="ph">
                 <h2>Add {kind === "sale" ? "a sale" : "a purchase"}</h2>
-                <div className="seg" role="group" aria-label="Entry type">
-                  <button type="button" aria-pressed={kind === "sale"} onClick={() => setKind("sale")}>Sale</button>
-                  <button type="button" aria-pressed={kind === "purchase"} onClick={() => setKind("purchase")}>Purchase</button>
-                </div>
+                {edit && (
+                  <div className="seg" role="group" aria-label="Entry type">
+                    <button type="button" aria-pressed={kind === "sale"} onClick={() => setKind("sale")}>Sale</button>
+                    <button type="button" aria-pressed={kind === "purchase"} onClick={() => setKind("purchase")}>Purchase</button>
+                  </div>
+                )}
               </div>
-              {kind === "sale"
+              {kind === "sale" || !edit
                 ? <SaleForm onAdd={(r) => run("sale", () => sb!.from("sales").insert(r))} />
                 : <PurchaseForm categories={data.budget.map((b) => b.category)} onAdd={(r) => run("purchase", () => sb!.from("purchases").insert(r))} />}
               <p className="msg" role="status" aria-live="polite">{msg}</p>
             </section>
           )}
-
-          <div className="two">
-            <section className="panel" id="sales">
-              <div className="ph"><h2>Sales</h2><p>Newest first</p></div>
-              <Rows
-                empty="No sales yet."
-                rows={data.sales.map((p) => ({
-                  id: p.id, title: p.item, amount: p.amount,
-                  meta: `${fmtDate(p.date)}${p.qty > 1 ? ` · ${p.qty} × ${money(p.amount / p.qty)}` : ""}${p.channel ? ` · ${p.channel}` : ""}`,
-                }))}
-                onDelete={edit ? (id, t) => confirm(`Delete sale "${t}"?`) && run("delete sale", () => sb!.from("sales").delete().eq("id", id)) : undefined}
-              />
-            </section>
-            <section className="panel" id="purchases">
-              <div className="ph"><h2>Purchases</h2><p>Newest first</p></div>
-              <Rows
-                empty="No purchases yet."
-                rows={data.purchases.map((p) => ({ id: p.id, title: p.item, amount: p.amount, meta: `${fmtDate(p.date)} · ${p.vendor} · ${p.category}` }))}
-                onDelete={edit ? (id, t) => confirm(`Delete purchase "${t}"?`) && run("delete purchase", () => sb!.from("purchases").delete().eq("id", id)) : undefined}
-              />
-            </section>
-          </div>
 
           <section className="panel" id="budget">
             <div className="ph">
@@ -184,29 +190,70 @@ export function ShopApp({ initial, loadError }: { initial: ShopData | null; load
               })}
             </div>
           </section>
-
-          <section className="panel" id="checklist">
-            <div className="ph"><h2>Launch checklist</h2>{edit && <p>Tick a task when it is done.</p>}</div>
-            <ul className={edit ? "tasks edit" : "tasks"}>
-              {data.tasks.map((t) => (
-                <li key={t.id} className={t.done ? "done" : s.next?.id === t.id ? "nxt" : ""}>
-                  {edit ? (
-                    <input
-                      type="checkbox" checked={t.done} aria-label={`Done: ${t.task}`}
-                      onChange={(e) => run(e.target.checked ? "task done" : "task reopened", () => sb!.from("tasks").update({ done: e.target.checked }).eq("id", t.id))}
-                    />
-                  ) : (
-                    <span className="box" aria-hidden="true">{t.done ? "✓" : ""}</span>
-                  )}
-                  <span className="t">{t.task}</span>
-                  {t.when_label && <span className="when">{t.when_label}</span>}
-                  {edit && <button className="rm" onClick={() => confirm(`Delete task "${t.task}"?`) && run("delete task", () => sb!.from("tasks").delete().eq("id", t.id))}>Delete</button>}
-                </li>
-              ))}
-            </ul>
-            {edit && <TaskForm nextSort={(data.tasks.at(-1)?.sort ?? 0) + 1} onAdd={(r) => run("task", () => sb!.from("tasks").insert(r))} />}
-          </section>
         </>
+      )}
+
+      {data && s && tab === "sales" && (
+        <section className="panel first">
+          <div className="ph">
+            <h2>Sales</h2>
+            <p>{money(s.revenue)} in sales · {money(s.materials)} materials · <b>{money(s.profit)} profit</b></p>
+          </div>
+          {canSell && <button className="go wide-btn" onClick={() => { setKind("sale"); go("overview"); setTimeout(() => document.getElementById("add")?.scrollIntoView({ block: "start" }), 50); }}>+ Add a sale</button>}
+          <Rows
+            empty="No sales yet."
+            rows={data.sales.map((p) => ({
+              id: p.id, title: p.item, amount: p.amount,
+              meta: [
+                fmtDate(p.date),
+                p.qty > 1 ? `${p.qty} × ${money(p.amount / p.qty)}` : "",
+                p.customer || "",
+                p.channel || "",
+                p.material_cost ? `profit ${money(p.amount - p.material_cost)}` : "",
+              ].filter(Boolean).join(" · "),
+            }))}
+            onDelete={edit ? (id, t) => confirm(`Delete sale "${t}"?`) && run("delete sale", () => sb!.from("sales").delete().eq("id", id)) : undefined}
+          />
+          <p className="msg" role="status" aria-live="polite">{msg}</p>
+        </section>
+      )}
+
+      {data && s && tab === "purchases" && (
+        <section className="panel first">
+          <div className="ph"><h2>Purchases</h2><p>{money(s.spent)} spent · {money(s.left)} left</p></div>
+          {edit && <button className="go wide-btn" onClick={() => { setKind("purchase"); go("overview"); setTimeout(() => document.getElementById("add")?.scrollIntoView({ block: "start" }), 50); }}>+ Add a purchase</button>}
+          <Rows
+            empty="No purchases yet."
+            rows={data.purchases.map((p) => ({ id: p.id, title: p.item, amount: p.amount, meta: `${fmtDate(p.date)} · ${p.vendor} · ${p.category}` }))}
+            onDelete={edit ? (id, t) => confirm(`Delete purchase "${t}"?`) && run("delete purchase", () => sb!.from("purchases").delete().eq("id", id)) : undefined}
+          />
+          <p className="msg" role="status" aria-live="polite">{msg}</p>
+        </section>
+      )}
+
+      {data && s && tab === "checklist" && (
+        <section className="panel first">
+          <div className="ph"><h2>Launch checklist</h2><p>{s.done} of {data.tasks.length} done{edit ? " · tick a task when it is done" : ""}</p></div>
+          <ul className={edit ? "tasks edit" : "tasks"}>
+            {data.tasks.map((t) => (
+              <li key={t.id} className={t.done ? "done" : s.next?.id === t.id ? "nxt" : ""}>
+                {edit ? (
+                  <input
+                    type="checkbox" checked={t.done} aria-label={`Done: ${t.task}`}
+                    onChange={(e) => run(e.target.checked ? "task done" : "task reopened", () => sb!.from("tasks").update({ done: e.target.checked }).eq("id", t.id))}
+                  />
+                ) : (
+                  <span className="box" aria-hidden="true">{t.done ? "✓" : ""}</span>
+                )}
+                <span className="t">{t.task}</span>
+                {t.when_label && <span className="when">{t.when_label}</span>}
+                {edit && <button className="rm" onClick={() => confirm(`Delete task "${t.task}"?`) && run("delete task", () => sb!.from("tasks").delete().eq("id", t.id))}>Delete</button>}
+              </li>
+            ))}
+          </ul>
+          {edit && <TaskForm nextSort={(data.tasks.at(-1)?.sort ?? 0) + 1} onAdd={(r) => run("task", () => sb!.from("tasks").insert(r))} />}
+          <p className="msg" role="status" aria-live="polite">{msg}</p>
+        </section>
       )}
 
       <footer className="foot">
@@ -214,11 +261,11 @@ export function ShopApp({ initial, loadError }: { initial: ShopData | null; load
         <span>Easton Made</span>
       </footer>
 
-      {edit && (
-        <a href="#add" className="fab" aria-label="Add a sale or purchase"
-          onClick={(e) => { e.preventDefault(); document.getElementById("add")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
+      {canSell && (
+        <button type="button" className="fab" aria-label="Add a sale or purchase"
+          onClick={() => { setTab("overview"); setTimeout(() => document.getElementById("add")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-        </a>
+        </button>
       )}
     </main>
   );
@@ -252,9 +299,9 @@ function Login() {
   );
 }
 
-type SaleIn = { date: string; item: string; qty: number; amount: number; channel: string };
+type SaleIn = { date: string; item: string; qty: number; amount: number; channel: string; material_cost: number; customer: string };
 function SaleForm({ onAdd }: { onAdd: (r: SaleIn) => Promise<boolean> }) {
-  const [f, setF] = useState({ date: todayLocal(), item: "", qty: "1", amount: "", channel: "" });
+  const [f, setF] = useState({ date: todayLocal(), item: "", qty: "1", amount: "", channel: "", cost: "", customer: "" });
   const [err, setErr] = useState("");
   return (
     <form
@@ -265,14 +312,19 @@ function SaleForm({ onAdd }: { onAdd: (r: SaleIn) => Promise<boolean> }) {
         const qty = Math.max(1, parseInt(f.qty, 10) || 1);
         if (!f.item.trim() || !(amount > 0)) { setErr("Add an item and an amount above $0."); return; }
         setErr("");
-        if (await onAdd({ date: f.date, item: f.item.trim(), qty, amount, channel: f.channel.trim() })) setF({ ...f, item: "", qty: "1", amount: "" });
+        const material_cost = Math.max(0, Math.round((parseFloat(f.cost) || 0) * 100) / 100);
+        if (await onAdd({ date: f.date, item: f.item.trim(), qty, amount, channel: f.channel.trim(), material_cost, customer: f.customer.trim() }))
+          setF({ ...f, item: "", qty: "1", amount: "", cost: "", customer: "" });
       }}
     >
       <label>Date<input type="date" required value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
       <label className="wide">Item<input required maxLength={120} placeholder="10 clear window clips" value={f.item} onChange={(e) => setF({ ...f, item: e.target.value })} /></label>
       <label>Qty<input type="number" min="1" step="1" inputMode="numeric" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></label>
       <label>Total ($)<input type="number" min="0.01" step="0.01" inputMode="decimal" required value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
+      <label>Material cost ($)<input type="number" min="0" step="0.01" inputMode="decimal" placeholder="Filament used" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} /></label>
+      <label>Customer (optional)<input maxLength={80} placeholder="Name" autoComplete="off" value={f.customer} onChange={(e) => setF({ ...f, customer: e.target.value })} /></label>
       <label className="wide">Where sold (optional)<input maxLength={60} placeholder="Shopify, Instagram, in person" value={f.channel} onChange={(e) => setF({ ...f, channel: e.target.value })} /></label>
+      {(() => { const a = parseFloat(f.amount) || 0, c = parseFloat(f.cost) || 0; return a > 0 ? <p className="hint">Profit on this sale: <b>{money(a - c)}</b></p> : null; })()}
       <button className="go">Add sale</button>
       {err && <p className="err">{err}</p>}
     </form>
