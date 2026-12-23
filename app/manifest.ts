@@ -18,8 +18,8 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
-      { name: "Add a sale", short_name: "Sale", url: "/admin?t=sale#add", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
-      { name: "Add a purchase", short_name: "Purchase", url: "/admin?t=purchase#add", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
+      { name: "Add a sale", short_name: "Sale", url: "/?t=sale#add", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
+      { name: "Add a purchase", short_name: "Purchase", url: "/?t=purchase#add", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
     ],
   };
 }

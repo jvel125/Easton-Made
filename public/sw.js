@@ -1,7 +1,7 @@
 // Easton Made service worker: makes the app installable and keeps the last
 // loaded pages available offline. Data always comes fresh from Supabase.
-const CACHE = "easton-made-v1";
-const SHELL = ["/", "/admin", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"];
+const CACHE = "easton-made-v2";
+const SHELL = ["/", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));

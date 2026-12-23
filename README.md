@@ -2,8 +2,10 @@
 
 Shop app for Easton Made, a father and son 3D print shop. *Made on our street, for yours.*
 
-- `/` public progress page: sales, startup budget, purchases, launch checklist. No login, so it can be shared.
-- `/admin` owner login: add or delete sales and purchases, tick off tasks, change budget lines.
+One page does everything:
+- Anyone with the link sees sales, purchases, the startup budget and the launch checklist (view only).
+- Tap **Owner sign in** at the bottom to add sales and purchases, delete entries, tick off tasks and change budget lines on the same page.
+- Installable on a phone (Share > Add to Home Screen on iPhone, Install app on Android).
 
 Built with Next.js (hosted on Vercel) and Supabase (database and login).
 
