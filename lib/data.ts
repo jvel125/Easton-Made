@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ShopData } from "./types";
+import type { ShopData, Task } from "./types";
 
 const num = (v: unknown) => Number(v) || 0;
 
@@ -22,9 +22,22 @@ export async function loadShopData(sb: SupabaseClient, signedIn = false): Promis
     budget: (budget.data ?? []).map((b) => ({ ...b, planned: num(b.planned), sort: num(b.sort) })),
     purchases: (purchases.data ?? []).map((p) => ({ ...p, amount: num(p.amount) })),
     sales: ((sales.data ?? []) as unknown as Record<string, unknown>[]).map((s) => ({ ...(s as object), amount: num(s.amount), qty: num(s.qty) || 1, material_cost: num(s.material_cost) })) as ShopData["sales"],
-    tasks: (tasks.data ?? []).map((t) => ({ ...t, sort: num(t.sort) })),
+    tasks: (tasks.data ?? []).map((t) => ({ ...t, sort: num(t.sort), due_date: t.due_date ?? null, starred: Boolean(t.starred) })),
     products: (products.data ?? []).map((p) => ({ ...p, price: num(p.price), material_cost: num(p.material_cost), sort: num(p.sort) })),
   };
+}
+
+/** Soonest due first; tasks without a date go last, in checklist order. */
+export const byDue = (a: Task, b: Task) =>
+  (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999") || a.sort - b.sort;
+
+/** Open tasks for the Overview: starred ones get a spot first, the soonest due fill the rest. */
+export function topTasks(tasks: Task[], n = 5) {
+  return tasks
+    .filter((t) => !t.done)
+    .sort((a, b) => Number(b.starred) - Number(a.starred) || byDue(a, b))
+    .slice(0, n)
+    .sort(byDue);
 }
 
 export function summarize(d: ShopData) {
@@ -34,7 +47,7 @@ export function summarize(d: ShopData) {
   const byCat: Record<string, number> = {};
   d.purchases.forEach((p) => { byCat[p.category] = (byCat[p.category] || 0) + p.amount; });
   const done = d.tasks.filter((t) => t.done).length;
-  const next = d.tasks.find((t) => !t.done) ?? null;
+  const next = d.tasks.filter((t) => !t.done).sort(byDue)[0] ?? null;
   return {
     spent,
     left: d.cap - spent,
