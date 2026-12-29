@@ -4,7 +4,7 @@ Shop app for Easton Made, a father and son 3D print shop. *Made on our street, f
 
 One page does everything:
 - Anyone with the link sees sales, purchases, the startup budget and the launch checklist (view only).
-- Tap **Owner sign in** at the bottom to add sales and purchases, delete entries, tick off tasks and change budget lines on the same page.
+- Tap **Owner sign in** at the bottom to add sales, purchases and checklist tasks, delete entries, tick off tasks and change budget lines on the same page.
 - Installable on a phone (Share > Add to Home Screen on iPhone, Install app on Android).
 
 Built with Next.js (hosted on Vercel) and Supabase (database and login).
@@ -25,6 +25,9 @@ Built with Next.js (hosted on Vercel) and Supabase (database and login).
 ### 2. Vercel
 1. vercel.com > **Add New > Project** > import `jvel125/Easton-Made`.
 2. Click **Deploy**. No settings needed: the Supabase URL and public key are in `lib/supabase.ts`. Every push to `main` redeploys.
+
+## Checklist on the Overview
+The Overview shows five open tasks, soonest due first. Tasks starred on the Checklist tab always get a spot; the rest are filled by due date. Tasks with no due date come last. Needs `supabase/migrations/0004_task_due_dates.sql`.
 
 ## Security
 Anyone can read the shop numbers (that is what lets the progress page work without a login). Only emails in `public.admins` can add, change or delete. Never put the Supabase `service_role` key in Vercel or this repo.

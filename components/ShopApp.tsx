@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Sign } from "@/components/Sign";
 import { getBrowserClient } from "@/lib/supabase";
-import { fmtDate, loadShopData, money, money0, monthly, summarize, todayLocal } from "@/lib/data";
-import type { Product, ShopData } from "@/lib/types";
+import { fmtDate, loadShopData, money, money0, monthly, summarize, todayLocal, topTasks } from "@/lib/data";
+import type { Product, ShopData, Task } from "@/lib/types";
 
 type Res = PromiseLike<{ error: { message: string } | null }>;
 const TABS = ["overview", "sales", "purchases", "products", "checklist"] as const;
@@ -20,6 +20,7 @@ export function ShopApp({ initial, loadError, initialTab }: { initial: ShopData 
   const [tab, setTab] = useState<Tab>((TABS as readonly string[]).includes(initialTab ?? "") ? (initialTab as Tab) : "overview");
   const [msg, setMsg] = useState("");
   const [kind, setKind] = useState<"sale" | "purchase">("sale");
+  const [msgAt, setMsgAt] = useState<"form" | "tasks">("form");
   const [showLogin, setShowLogin] = useState(false);
 
   const refresh = useCallback(async (signedIn = false) => {
@@ -55,8 +56,9 @@ export function ShopApp({ initial, loadError, initialTab }: { initial: ShopData 
     if (role === "helper") setKind("sale");
   }, [role]);
 
-  const run = async (label: string, fn: () => Res) => {
+  const run = async (label: string, fn: () => Res, at: "form" | "tasks" = "form") => {
     if (!sb) return false;
+    setMsgAt(at);
     setMsg("Saving…");
     const { error } = await fn();
     if (error) { setMsg(`Could not save ${label}: ${error.message}`); return false; }
@@ -66,6 +68,12 @@ export function ShopApp({ initial, loadError, initialTab }: { initial: ShopData 
   };
 
   const s = data ? summarize(data) : null;
+  const saveTask = (t: Task, patch: Partial<Task>, label: string) =>
+    run(label, () => sb!.from("tasks").update(patch).eq("id", t.id), "tasks");
+  const addTask = (r: TaskIn) => run("task", () => sb!.from("tasks").insert(r), "tasks");
+  const nextTaskSort = Math.max(0, ...(data?.tasks ?? []).map((t) => t.sort)) + 1;
+  const top = data ? topTasks(data.tasks) : [];
+  const open = data && s ? data.tasks.length - s.done : 0;
   const edit = role === "owner" && !!sb;
   const canSell = (role === "owner" || role === "helper") && !!sb;
   const go = (t: Tab) => { setTab(t); window.scrollTo({ top: 0 }); };
@@ -134,6 +142,18 @@ export function ShopApp({ initial, loadError, initialTab }: { initial: ShopData 
             </button>
           </section>
 
+          <section className="panel" id="next-tasks">
+            <div className="ph">
+              <h2>Launch checklist</h2>
+              <button type="button" className="linkbtn" onClick={() => go("checklist")}>{open > top.length ? `See all ${open} open` : "See the full list"}</button>
+            </div>
+            {top.length
+              ? <TaskList tasks={top} nextId={s.next?.id} edit={edit} onSave={saveTask} />
+              : <p className="muted">Everything is done.</p>}
+            {edit && <TaskForm quick nextSort={nextTaskSort} onAdd={addTask} />}
+            {edit && <p className="msg" role="status" aria-live="polite">{msgAt === "tasks" ? msg : ""}</p>}
+          </section>
+
           {canSell && (
             <section className="panel" id="add">
               <div className="ph">
@@ -148,7 +168,7 @@ export function ShopApp({ initial, loadError, initialTab }: { initial: ShopData 
               {kind === "sale" || !edit
                 ? <SaleForm products={data.products.filter((p) => p.active)} onAdd={(r) => run("sale", () => sb!.from("sales").insert(r))} />
                 : <PurchaseForm categories={data.budget.map((b) => b.category)} onAdd={(r) => run("purchase", () => sb!.from("purchases").insert(r))} />}
-              <p className="msg" role="status" aria-live="polite">{msg}</p>
+              <p className="msg" role="status" aria-live="polite">{msgAt === "form" ? msg : ""}</p>
             </section>
           )}
 
@@ -245,25 +265,10 @@ export function ShopApp({ initial, loadError, initialTab }: { initial: ShopData 
 
       {data && s && tab === "checklist" && (
         <section className="panel first">
-          <div className="ph"><h2>Launch checklist</h2><p>{s.done} of {data.tasks.length} done{edit ? " · tick a task when it is done" : ""}</p></div>
-          <ul className={edit ? "tasks edit" : "tasks"}>
-            {data.tasks.map((t) => (
-              <li key={t.id} className={t.done ? "done" : s.next?.id === t.id ? "nxt" : ""}>
-                {edit ? (
-                  <input
-                    type="checkbox" checked={t.done} aria-label={`Done: ${t.task}`}
-                    onChange={(e) => run(e.target.checked ? "task done" : "task reopened", () => sb!.from("tasks").update({ done: e.target.checked }).eq("id", t.id))}
-                  />
-                ) : (
-                  <span className="box" aria-hidden="true">{t.done ? "✓" : ""}</span>
-                )}
-                <span className="t">{t.task}</span>
-                {t.when_label && <span className="when">{t.when_label}</span>}
-                {edit && <button className="rm" onClick={() => confirm(`Delete task "${t.task}"?`) && run("delete task", () => sb!.from("tasks").delete().eq("id", t.id))}>Delete</button>}
-              </li>
-            ))}
-          </ul>
-          {edit && <TaskForm nextSort={(data.tasks.at(-1)?.sort ?? 0) + 1} onAdd={(r) => run("task", () => sb!.from("tasks").insert(r))} />}
+          <div className="ph"><h2>Launch checklist</h2><p>{s.done} of {data.tasks.length} done{edit ? " · tick a task when it is done, star it to keep it on the Overview" : ""}</p></div>
+          <TaskList full tasks={data.tasks} nextId={s.next?.id} edit={edit} onSave={saveTask}
+            onDelete={(t) => confirm(`Delete task "${t.task}"?`) && run("delete task", () => sb!.from("tasks").delete().eq("id", t.id), "tasks")} />
+          {edit && <TaskForm nextSort={nextTaskSort} onAdd={addTask} />}
           <p className="msg" role="status" aria-live="polite">{msg}</p>
         </section>
       )}
@@ -480,21 +485,73 @@ function PurchaseForm({ categories, onAdd }: { categories: string[]; onAdd: (r: 
   );
 }
 
-function TaskForm({ nextSort, onAdd }: { nextSort: number; onAdd: (r: { task: string; when_label: string; sort: number }) => Promise<boolean> }) {
+/** Overview shows a short list; the Checklist tab (full) also has due dates, stars and delete. */
+function TaskList({ tasks, nextId, edit, full, onSave, onDelete }: {
+  tasks: Task[]; nextId?: number; edit: boolean; full?: boolean;
+  onSave: (t: Task, patch: Partial<Task>, label: string) => unknown;
+  onDelete?: (t: Task) => unknown;
+}) {
+  // Set after load: the server's date can differ from the viewer's.
+  const [today, setToday] = useState("");
+  useEffect(() => setToday(todayLocal()), []);
+  return (
+    <ul className={edit ? "tasks edit" : "tasks"}>
+      {tasks.map((t) => {
+        const late = !t.done && !!t.due_date && !!today && t.due_date < today;
+        const when = t.when_label || (t.due_date ? fmtDate(t.due_date) : "");
+        return (
+          <li key={t.id} className={[t.done ? "done" : t.id === nextId ? "nxt" : "", edit && full ? "full" : ""].join(" ").trim()}>
+            {edit ? (
+              <input
+                type="checkbox" checked={t.done} aria-label={`Done: ${t.task}`}
+                onChange={(e) => onSave(t, { done: e.target.checked }, e.target.checked ? "task done" : "task reopened")}
+              />
+            ) : (
+              <span className="box" aria-hidden="true">{t.done ? "✓" : ""}</span>
+            )}
+            <span className="t">{t.task}{late && <span className="late"> Overdue</span>}</span>
+            {when && <span className="when">{when}</span>}
+            {edit && full && (
+              <span className="tctl">
+                <input
+                  type="date" key={t.due_date ?? ""} defaultValue={t.due_date ?? ""} aria-label={`Due date: ${t.task}`}
+                  onBlur={(e) => { const v = e.target.value || null; if (v !== t.due_date) onSave(t, { due_date: v, when_label: "" }, "due date"); }}
+                />
+                {!t.done && (
+                  <button type="button" className={t.starred ? "star on" : "star"} aria-pressed={t.starred} aria-label={`Keep on Overview: ${t.task}`}
+                    onClick={() => onSave(t, { starred: !t.starred }, t.starred ? "star removed" : "starred for the Overview")}>{t.starred ? "★" : "☆"}</button>
+                )}
+                {onDelete && <button type="button" className="rm" onClick={() => onDelete(t)}>Delete</button>}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+type TaskIn = { task: string; due_date: string | null; when_label: string; sort: number };
+function TaskForm({ nextSort, onAdd, quick }: { nextSort: number; onAdd: (r: TaskIn) => Promise<boolean>; quick?: boolean }) {
   const [task, setTask] = useState("");
+  const [due, setDue] = useState("");
   const [when, setWhen] = useState("");
+  const [busy, setBusy] = useState(false);
   return (
     <form
       className="form inline"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!task.trim()) return;
-        if (await onAdd({ task: task.trim(), when_label: when.trim(), sort: nextSort })) { setTask(""); setWhen(""); }
+        if (!task.trim() || busy) return;
+        setBusy(true);
+        if (await onAdd({ task: task.trim(), due_date: due || null, when_label: when.trim(), sort: nextSort })) { setTask(""); setDue(""); setWhen(""); }
+        setBusy(false);
       }}
     >
-      <label className="wide">New task<input maxLength={140} value={task} onChange={(e) => setTask(e.target.value)} /></label>
-      <label>When<input maxLength={40} placeholder="Late Jan" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
-      <button className="go">Add task</button>
+      <label className="wide">{quick ? "Quick add" : "New task"}<input required maxLength={140} placeholder="What needs doing?" value={task} onChange={(e) => setTask(e.target.value)} /></label>
+      <label>Due date<input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+      {!quick && <label>Or in words (optional)<input maxLength={40} placeholder="After first sales" value={when} onChange={(e) => setWhen(e.target.value)} /></label>}
+      <button className="go" disabled={busy}>Add task</button>
     </form>
   );
 }

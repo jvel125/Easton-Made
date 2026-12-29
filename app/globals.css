@@ -187,3 +187,14 @@ button.kpi:hover{border-color:var(--gray)}
 .pnums b{font-size:15px;color:var(--ink)}
 .pnums input{font:700 15px Overpass,Arial,sans-serif;width:88px;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--field);color:var(--ink)}
 @media(max-width:560px){.tabs button{padding:0 8px;font-size:14px}}
+
+/* Checklist: Overview short list, and due date + star on the Checklist tab */
+.linkbtn{color:var(--link)}
+.tasks .t{flex:1}.tasks .when{flex:none}
+.late{color:var(--over);font-size:13px;font-weight:800;white-space:nowrap}
+.tctl{display:flex;align-items:center;gap:8px;flex:none}
+.tctl .rm{margin-left:0;min-height:44px}
+.tctl input[type=date]{font:600 14px Overpass,Arial,sans-serif;width:140px;min-height:44px;border:1px solid var(--line);border-radius:9px;padding:0 8px;background:var(--field);color:var(--ink)}
+.star{width:44px;min-height:44px;border:0;background:none;color:var(--muted);font-size:22px;line-height:1;cursor:pointer}
+.star.on{color:var(--yellow)}
+@media(max-width:760px){.tasks li.full{flex-wrap:wrap}.tasks li.full .t{flex:1}.tasks li.full .tctl{width:100%;padding-left:32px}.tasks li.full .tctl .rm{margin-left:auto}}
