@@ -4,6 +4,8 @@ export type Sale = { id: number; date: string; item: string; qty: number; amount
 export type Product = { id: number; name: string; price: number; material_cost: number; active: boolean; sort: number };
 export type Task = { id: number; task: string; when_label: string; done: boolean; sort: number; due_date: string | null; starred: boolean };
 
+export type Idea = { id: number; idea: string; created_at: string };
+
 export type ShopData = {
   cap: number;
   budget: BudgetLine[];
@@ -11,4 +13,5 @@ export type ShopData = {
   sales: Sale[];
   tasks: Task[];
   products: Product[];
+  ideas: Idea[];
 };

@@ -198,3 +198,22 @@ button.kpi:hover{border-color:var(--gray)}
 .star{width:44px;min-height:44px;border:0;background:none;color:var(--muted);font-size:22px;line-height:1;cursor:pointer}
 .star.on{color:var(--yellow)}
 @media(max-width:760px){.tasks li.full{flex-wrap:wrap}.tasks li.full .t{flex:1}.tasks li.full .tctl{width:100%;padding-left:32px}.tasks li.full .tctl .rm{margin-left:auto}}
+
+/* Scoreboard, quick add and ideas */
+.first{margin-top:16px}
+.score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.score button.kpi{padding:12px 10px}
+.score .kpi strong{font-size:clamp(18px,5.4vw,32px)}
+.meter.payback div{background:var(--yellow)}
+.small{font-size:13px;margin-top:4px}
+.quick{display:flex;gap:8px;margin-top:14px}
+.quick .go{flex:1;min-height:52px;padding:0 6px}
+.quick .go.on{outline:3px solid var(--yellow)}
+.seg.full{display:flex}.seg.full button{flex:1;padding:0 8px}
+.addline{display:flex;gap:8px}
+.addline input{flex:1;font:16px Overpass,Arial,sans-serif;min-height:44px;border:1px solid var(--line);border-radius:11px;padding:0 12px;background:var(--field);color:var(--ink)}
+.ideas{list-style:none;margin:12px 0 0;padding:0}
+.ideas li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.ideas li:last-child{border-bottom:0}
+.ideas .meta{display:block;font-size:13px;color:var(--muted)}
+.score button.kpi.hot{grid-column:auto}

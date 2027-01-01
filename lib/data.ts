@@ -15,9 +15,12 @@ export async function loadShopData(sb: SupabaseClient, signedIn = false): Promis
     sb.from("tasks").select("*").order("sort"),
     sb.from("products").select("*").order("sort").order("name"),
   ]);
+  // Ideas are team-only, and a missing table must not break the rest of the page.
+  const ideas = signedIn ? (await sb.from("ideas").select("id,idea,created_at").order("id", { ascending: false })).data ?? [] : [];
   const err = settings.error || budget.error || purchases.error || sales.error || tasks.error || products.error;
   if (err) throw new Error(err.message);
   return {
+    ideas,
     cap: num(settings.data?.cap) || 1000,
     budget: (budget.data ?? []).map((b) => ({ ...b, planned: num(b.planned), sort: num(b.sort) })),
     purchases: (purchases.data ?? []).map((p) => ({ ...p, amount: num(p.amount) })),
