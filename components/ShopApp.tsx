@@ -8,13 +8,13 @@ import { fmtDate, loadShopData, money, money0, monthly, summarize, todayLocal, t
 import type { Product, ShopData, Task } from "@/lib/types";
 
 type Res = PromiseLike<{ error: { message: string } | null }>;
-const TABS = ["overview", "money", "products", "checklist", "ideas"] as const;
+const TABS = ["overview", "money", "products", "checklist"] as const;
 type Tab = (typeof TABS)[number];
 type View = "sales" | "purchases" | "budget";
 type Adding = "sale" | "purchase" | "idea";
 const isTab = (t: string) => (TABS as readonly string[]).includes(t);
 /** Old links used ?tab=sales and ?tab=purchases; both now live under Money. */
-const toTab = (t?: string | null): Tab => (t === "sales" || t === "purchases" ? "money" : t && isTab(t) ? (t as Tab) : "overview");
+const toTab = (t?: string | null): Tab => (t === "sales" || t === "purchases" ? "money" : t === "ideas" ? "products" : t && isTab(t) ? (t as Tab) : "overview");
 
 export function ShopApp({ initial, loadError, initialTab }: { initial: ShopData | null; loadError?: string; initialTab?: string }) {
   const sb = getBrowserClient();
@@ -86,7 +86,7 @@ export function ShopApp({ initial, loadError, initialTab }: { initial: ShopData 
   const toggle = (a: Adding) => { setMsg(""); setAdding((cur) => (cur === a ? null : a)); };
   const maxBar = data ? Math.max(1, ...data.budget.map((b) => Math.max(b.planned, s!.byCat[b.category] || 0))) : 1;
 
-  const tabLabel: Record<Tab, string> = { overview: "Overview", money: "Money", products: "Products", checklist: "To do", ideas: "Ideas" };
+  const tabLabel: Record<Tab, string> = { overview: "Overview", money: "Money", products: "Products", checklist: "To do" };
 
   return (
     <main className="wrap">
@@ -270,8 +270,8 @@ export function ShopApp({ initial, loadError, initialTab }: { initial: ShopData 
         </section>
       )}
 
-      {data && tab === "ideas" && (
-        <section className="panel first">
+      {data && tab === "products" && (
+        <section className="panel" id="ideas">
           <div className="ph"><h2>Print ideas</h2><p>Things we might make</p></div>
           {canSell ? (
             <>
